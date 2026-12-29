@@ -41,11 +41,11 @@ jobs:
           persist-credentials: false
 
       - &apply
-        name: Apply the patch
+        name: Apply the patches
         working-directory: lmb
         run: |
-          git apply --check -v ../fix/patches/explosion-fps-fix.patch
-          git apply ../fix/patches/explosion-fps-fix.patch
+          git apply --check -v ../fix/patches/*.patch
+          git apply ../fix/patches/*.patch
           git diff --stat
           grep -n 'compute e99d19aac5b0bcb4' crates/larp-gpu/src/heapfeed.rs
 
@@ -53,7 +53,7 @@ jobs:
         working-directory: lmb
         run: |
           rustup show active-toolchain || rustup toolchain install
-          cargo build --release --locked -p larp --lib 2>&1 | tee ../build.log
+          cargo build --release --locked --keep-going -p larp --lib 2>&1 | tee ../build.log
 
       - name: Show the error
         if: failure()
@@ -62,7 +62,7 @@ jobs:
       - name: Collect
         run: |
           mkdir out
-          cp lmb/target/release/larp_runtime.dll lmb/LICENSE fix/patches/explosion-fps-fix.patch out/
+          cp lmb/target/release/larp_runtime.dll lmb/LICENSE fix/patches/*.patch out/
           cd out
           sha256sum larp_runtime.dll | tee SHA256SUMS.txt
           ls -l

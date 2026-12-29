@@ -1,7 +1,7 @@
 # LarpMoreBetter 0.9.1: explosion FPS fix
 
 Unofficial build of `larp_runtime.dll` from
-[LarpMoreBetter](https://github.com/larp-more-better/larp-more-better) v0.9.1 with one change:
+[LarpMoreBetter](https://github.com/larp-more-better/larp-more-better) v0.9.1 with one change in behavior:
 the shader `e99d19aac5b0bcb4` is added to `AUDITED_ALIAS_PIPELINES`.
 
 Without it, FPS drop after explosions or fire and stay low until the game is restarted
@@ -11,7 +11,11 @@ The patch is by [binu3b3](https://github.com/binu3b3), from
 [pull request #1142](https://github.com/larp-more-better/larp-more-better/pull/1142). That pull request was closed
 without being merged, so this is not an official fix.
 
-GitHub Actions downloads the original source, applies `patches/explosion-fps-fix.patch` and builds the DLL.
+A second patch, by [xueyinsama](https://github.com/xueyinsama) from
+[pull request #520](https://github.com/larp-more-better/larp-more-better/pull/520), only makes the bundled audio library
+compile on Windows.
+
+GitHub Actions downloads the original source, applies the files in `patches/` and builds the DLL.
 It is under **Actions**, in the latest `build` run, as `larp_runtime-0.9.1-explosion-fix`.
 
 ## Use
