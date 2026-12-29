@@ -1,0 +1,104 @@
+diff --git a/crates/controls/src/ui.rs b/crates/controls/src/ui.rs
+index 74c3626..87b8618 100644
+--- a/crates/controls/src/ui.rs
++++ b/crates/controls/src/ui.rs
+@@ -60,7 +60,7 @@ const VALUE_RELEASE: usize = 0x00EA_EC00;
+ const INVOKE: usize = 0x045F_7ED0;
+ 
+ /// Each function's first bytes in the supported build. Only LOCK_ENTER also has
+-/// a known host implementation (see lmb_lock below).
++/// known host implementations (see lmb_lock below).
+ const PROLOGUES: [(usize, [u8; 10]); 19] = [
+     (GAME_ALLOC, [0xba, 0x10, 0x00, 0x00, 0x00, 0xe9, 0x36, 0x50, 0xe0, 0xff]),
+     (MEMORY_URL, [0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x55, 0x53, 0x48, 0x83]),
+@@ -193,6 +193,33 @@ fn spin_pair(base: usize, in_host: impl Fn(usize) -> bool, read: impl Fn(usize,
+         (Some(x), Some(y)) if x != y)
+ }
+ 
++/// LMB 0.9 runs the game from a converted exe: `larp.exe` is the game's own image with LMB's
++/// sections added, and the lock's entry is replaced in the file. Its first five bytes are a jump to
++/// a stub, `jmp [slot]`, and the slot is bound to this export of LMB's `larp_hal.dll`.
++const CONVERTED_LOCK: &str = "cut10_hooks_critical_lock_hook_4b40";
++/// What follows the jump: the rest of the game's own entry (as in `PROLOGUES`).
++const CONVERTED_LOCK_REST: [u8; 5] = [0x57, 0x55, 0x53, 0x48, 0x83];
++
++/// Whether the lock's entry leads to `export` the way LMB 0.9's converted exe does it. Anything
++/// else there is refused. Nothing decoded here is called: the meter keeps using the game's own
++/// lock / unlock pair, as the game's code does.
++fn converted_lock(base: usize, export: usize, read: impl Fn(usize, &mut [u8]) -> bool) -> bool {
++    let rel = |next: usize, b: &[u8]| Some(next.wrapping_add_signed(i32::from_le_bytes(b.try_into().ok()?) as isize));
++    let at = base + LOCK_ENTER;
++    let mut entry = [0; 10];
++    if export == 0 || !read(at, &mut entry) || entry[0] != 0xe9 || entry[5..] != CONVERTED_LOCK_REST {
++        return false;
++    }
++    let Some(stub) = rel(at + 5, &entry[1..5]) else { return false };
++    let mut jump = [0; 6];
++    if !read(stub, &mut jump) || jump[..2] != [0xff, 0x25] {
++        return false;
++    }
++    let Some(slot) = rel(stub.wrapping_add(6), &jump[2..]) else { return false };
++    let mut target = [0; 8];
++    read(slot, &mut target) && usize::from_le_bytes(target) == export
++}
++
+ #[cfg(not(test))]
+ fn lmb_lock(base: usize) -> bool {
+     use crate::host::{native, os, sys};
+@@ -200,8 +227,13 @@ fn lmb_lock(base: usize) -> bool {
+         return false;
+     }
+     let exe = os::current_module_handle();
++    if exe != 0 && exe == base {
++        // SAFETY: a loaded module's name and its export, no libraries are loaded here.
++        let export = unsafe { os::find_module("larp_hal.dll").and_then(|hal| os::find_export(hal, CONVERTED_LOCK)) };
++        return converted_lock(base, export.map_or(0, |p| p as usize), os::read_memory);
++    }
+     // SAFETY: these are loaded module names, no libraries are loaded here.
+-    if exe == 0 || exe == base || !["larp.exe", "larp-znver5.exe"].iter().any(|name| {
++    if exe == 0 || !["larp.exe", "larp-znver5.exe"].iter().any(|name| {
+         unsafe { os::find_module(name) }.is_some_and(|p| p as usize == exe)
+     }) {
+         return false;
+@@ -560,6 +592,41 @@ mod tests {
+         assert!(spin_site(host, &[0xe9, 0, 0, 0, 0, 0xcc], |_| false, |_, _| true).is_none());
+     }
+ 
++    #[test]
++    fn meter_accepts_the_lock_of_lmb_0_9s_converted_exe() {
++        const EXPORT: usize = 0x7ffc_1234_5670;
++        let base = 0x7ff6_1bd1_0000;
++        // The bytes in LMB 0.9.1's larp.exe: the entry, the stub at 0xB0F70D0, the slot at 0xB0EE1E8.
++        let entry = [0xe9, 0x8b, 0x25, 0x0f, 0x0b, 0x57, 0x55, 0x53, 0x48, 0x83];
++        let stub = [0xff, 0x25, 0x12, 0x71, 0xff, 0xff];
++        let check = |entry: [u8; 10], stub: [u8; 6], bound: usize, export: usize| {
++            let slot = bound.to_le_bytes();
++            converted_lock(base, export, |at, out| {
++                let have: &[u8] = match at - base {
++                    LOCK_ENTER => &entry,
++                    0x0b0f_70d0 => &stub,
++                    0x0b0e_e1e8 => &slot,
++                    _ => return false,
++                };
++                out.copy_from_slice(have);
++                true
++            })
++        };
++        assert!(check(entry, stub, EXPORT, EXPORT));
++        assert!(!check(entry, stub, EXPORT + 16, EXPORT)); // leads somewhere else
++        assert!(!check(entry, stub, 0, 0)); // no larp_hal.dll or no such export
++        let mut other = entry;
++        other[5] = 0xcc; // not the game's own entry behind the jump
++        assert!(!check(other, stub, EXPORT, EXPORT));
++        other = entry;
++        other[1] = 0; // the jump goes to memory that can't be read
++        assert!(!check(other, stub, EXPORT, EXPORT));
++        assert!(!check(entry, [0xe9, 0x12, 0x71, 0xff, 0xff, 0xcc], EXPORT, EXPORT)); // not `jmp [slot]`
++        let stock = PROLOGUES.iter().find(|(rva, _)| *rva == LOCK_ENTER).unwrap().1;
++        assert_eq!(stock[5..], CONVERTED_LOCK_REST);
++        assert!(!check(stock, stub, EXPORT, EXPORT)); // the game's own lock needs no exception
++    }
++
+     #[test]
+     fn the_movie_is_ours() {
+         assert_eq!(&MOVIE[..3], b"GFX");

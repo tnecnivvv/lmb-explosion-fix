@@ -12,6 +12,9 @@ env:
   LMB_REPO: larp-more-better/larp-more-better
   # Tag v0.9.1, pinned to its commit.
   LMB_COMMIT: 8e9044a022072158ce0f7ff0b7ecd2151727cf10
+  TRUEKEYS_REPO: FiveNine/truekeys
+  # Tag v0.6.3, pinned to its commit.
+  TRUEKEYS_COMMIT: 0ddda9aff28efebbafbc298b0d9fc5bd36e52a41
   CARGO_TERM_COLOR: never
 
 defaults:
@@ -91,3 +94,56 @@ jobs:
       - name: Show the error
         if: failure()
         run: bash fix/ci/report-error.sh build.log
+
+  truekeys:
+    name: TrueKeys DLL
+    # As TrueKeys' own build: the DLL needs no Windows libraries, and the tests run here too.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - *patch-files
+
+      - name: Check out TrueKeys v0.6.3
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.TRUEKEYS_REPO }}
+          ref: ${{ env.TRUEKEYS_COMMIT }}
+          path: truekeys
+          persist-credentials: false
+
+      - name: Apply the patch
+        working-directory: truekeys
+        run: |
+          git apply --check -v ../fix/patches/truekeys/*.patch
+          git apply ../fix/patches/truekeys/*.patch
+          git diff --stat
+
+      - name: Test
+        working-directory: truekeys
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          cargo test --locked --target x86_64-unknown-linux-gnu -p truekeys-host -p truekeys-controls -p truekeys-runtime 2>&1 | tee ../build.log
+          grep -q 'meter_accepts_the_lock_of_lmb_0_9s_converted_exe ... ok' ../build.log
+
+      - name: Build
+        working-directory: truekeys
+        run: cargo build --release --locked -p truekeys-runtime --features standin --target-dir target/standin 2>&1 | tee -a ../build.log
+
+      - name: Show the error
+        if: failure()
+        run: bash fix/ci/report-error.sh build.log
+
+      - name: Collect
+        run: |
+          mkdir out
+          cp truekeys/target/standin/x86_64-pc-windows-msvc/release/truekeys_runtime.dll out/amd_fidelityfx_loader_xbox.dll
+          cp truekeys/LICENSE truekeys/THIRD-PARTY.md fix/patches/truekeys/*.patch out/
+          cd out
+          sha256sum amd_fidelityfx_loader_xbox.dll | tee SHA256SUMS.txt
+          ls -l
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: truekeys-0.6.3-pressure-meter
+          path: out/
+          if-no-files-found: error
