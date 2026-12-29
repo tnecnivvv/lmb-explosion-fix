@@ -1,0 +1,84 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  LMB_REPO: larp-more-better/larp-more-better
+  # Tag v0.9.1, pinned to its commit.
+  LMB_COMMIT: 8e9044a022072158ce0f7ff0b7ecd2151727cf10
+  CARGO_TERM_COLOR: never
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: larp_runtime.dll
+    runs-on: windows-2025
+    timeout-minutes: 180
+    steps:
+      - &patch-files
+        name: Check out this repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: fix
+          persist-credentials: false
+
+      - &source
+        name: Check out LarpMoreBetter v0.9.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.LMB_REPO }}
+          ref: ${{ env.LMB_COMMIT }}
+          path: lmb
+          persist-credentials: false
+
+      - &apply
+        name: Apply the patch
+        working-directory: lmb
+        run: |
+          git apply --check -v ../fix/patches/explosion-fps-fix.patch
+          git apply ../fix/patches/explosion-fps-fix.patch
+          git diff --stat
+          grep -n 'compute e99d19aac5b0bcb4' crates/larp-gpu/src/heapfeed.rs
+
+      - name: Build
+        working-directory: lmb
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          cargo build --release --locked -p larp --lib
+
+      - name: Collect
+        run: |
+          mkdir out
+          cp lmb/target/release/larp_runtime.dll lmb/LICENSE fix/patches/explosion-fps-fix.patch out/
+          cd out
+          sha256sum larp_runtime.dll | tee SHA256SUMS.txt
+          ls -l
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: larp_runtime-0.9.1-explosion-fix
+          path: out/
+          if-no-files-found: error
+
+  test:
+    name: tests of the changed code
+    runs-on: windows-2025
+    timeout-minutes: 180
+    steps:
+      - *patch-files
+      - *source
+      - *apply
+      - name: Test
+        working-directory: lmb
+        run: |
+          rustup show active-toolchain || rustup toolchain install
+          cargo test --release --locked -p larp-gpu --features larp-formats/bcpack,runtime-shader-compiler --lib heapfeed::cpu_constant_store_tests

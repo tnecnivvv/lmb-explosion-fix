@@ -1,0 +1,25 @@
+# LarpMoreBetter 0.9.1: explosion FPS fix
+
+Unofficial build of `larp_runtime.dll` from
+[LarpMoreBetter](https://github.com/larp-more-better/larp-more-better) v0.9.1 with one change:
+the shader `e99d19aac5b0bcb4` is added to `AUDITED_ALIAS_PIPELINES`.
+
+Without it, FPS drop after explosions or fire and stay low until the game is restarted
+([#984](https://github.com/larp-more-better/larp-more-better/issues/984)).
+
+The patch is by [binu3b3](https://github.com/binu3b3), from
+[pull request #1142](https://github.com/larp-more-better/larp-more-better/pull/1142). That pull request was closed
+without being merged, so this is not an official fix.
+
+GitHub Actions downloads the original source, applies `patches/explosion-fps-fix.patch` and builds the DLL.
+It is under **Actions**, in the latest `build` run, as `larp_runtime-0.9.1-explosion-fix`.
+
+## Use
+
+1. Close the game and the launcher.
+2. Put `larp_runtime.dll` in a folder of its own, for example `C:\LMB-Fix`.
+3. In `lmb.toml`, under `[overrides]`: `LARP_RUNTIME_DLL = "C:/LMB-Fix/larp_runtime.dll"`
+
+To undo it, restore the previous value or remove the line. For v0.9.1 only.
+
+No game files are included. License: GPL-3.0, like LarpMoreBetter.
