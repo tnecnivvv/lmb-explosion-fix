@@ -53,7 +53,11 @@ jobs:
         working-directory: lmb
         run: |
           rustup show active-toolchain || rustup toolchain install
-          cargo build --release --locked -p larp --lib
+          cargo build --release --locked -p larp --lib 2>&1 | tee ../build.log
+
+      - name: Show the error
+        if: failure()
+        run: bash fix/ci/report-error.sh build.log
 
       - name: Collect
         run: |
@@ -81,4 +85,8 @@ jobs:
         working-directory: lmb
         run: |
           rustup show active-toolchain || rustup toolchain install
-          cargo test --release --locked -p larp-gpu --features larp-formats/bcpack,runtime-shader-compiler --lib heapfeed::cpu_constant_store_tests
+          cargo test --release --locked -p larp-gpu --features larp-formats/bcpack,runtime-shader-compiler --lib heapfeed::cpu_constant_store_tests 2>&1 | tee ../build.log
+
+      - name: Show the error
+        if: failure()
+        run: bash fix/ci/report-error.sh build.log
