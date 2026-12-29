@@ -86,6 +86,7 @@ jobs:
         run: |
           rustup show active-toolchain || rustup toolchain install
           cargo test --release --locked -p larp-gpu --features larp-formats/bcpack,runtime-shader-compiler --lib heapfeed::cpu_constant_store_tests 2>&1 | tee ../build.log
+          cargo test --release --locked -p larp-hle --lib modules::xstore 2>&1 | tee -a ../build.log
 
       - name: Show the error
         if: failure()

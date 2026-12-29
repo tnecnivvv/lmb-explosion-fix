@@ -1,8 +1,11 @@
 # LarpMoreBetter 0.9.1: explosion FPS fix
 
 Unofficial build of `larp_runtime.dll` from
-[LarpMoreBetter](https://github.com/larp-more-better/larp-more-better) v0.9.1 with one change in behavior:
-the shader `e99d19aac5b0bcb4` is added to `AUDITED_ALIAS_PIPELINES`.
+[LarpMoreBetter](https://github.com/larp-more-better/larp-more-better) v0.9.1 with two changes.
+
+## Explosion fix
+
+The shader `e99d19aac5b0bcb4` is added to `AUDITED_ALIAS_PIPELINES`.
 
 Without it, FPS drop after explosions or fire and stay low until the game is restarted
 ([#984](https://github.com/larp-more-better/larp-more-better/issues/984)).
@@ -11,7 +14,14 @@ The patch is by [binu3b3](https://github.com/binu3b3), from
 [pull request #1142](https://github.com/larp-more-better/larp-more-better/pull/1142). That pull request was closed
 without being merged, so this is not an official fix.
 
-A second patch, by [xueyinsama](https://github.com/xueyinsama) from
+## Add-on setting
+
+Version 0.9.1 reports every add-on as not owned. `patches/addon-ids.patch` brings back the setting from v0.8.1 under a new
+name, `LARP_ADDON_IDS`: a comma-separated list of store ids. It is empty by default. List only add-ons you have bought.
+
+## Build
+
+Another patch, by [xueyinsama](https://github.com/xueyinsama) from
 [pull request #520](https://github.com/larp-more-better/larp-more-better/pull/520), only makes the bundled audio library
 compile on Windows.
 
